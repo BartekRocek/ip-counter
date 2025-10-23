@@ -1,98 +1,117 @@
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Scanner;
+package com.ipcounter;
 
+import java.util.Scanner;
+import java.util.regex.Pattern;
+
+/**
+ * IP Address Counter - Calculates the number of IP addresses between two IPv4 addresses.
+ *
+ * This class provides functionality to count the number of IP addresses between
+ * two given IPv4 addresses (inclusive of start, exclusive of end).
+ */
 public class IpAddressing {
 
+    private static final Pattern IP_PATTERN = Pattern.compile(
+        "^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"
+    );
+    private static final int OCTET_BASE = 256;
+    private static final int OCTETS_COUNT = 4;
+
     public static void main(String[] args) {
-
         Scanner scanner = new Scanner(System.in);
-        String start = scanner.next();
-        String end = scanner.next();
 
-        System.out.println(ipsBetween(start, end));
+        try {
+            System.out.print("Enter start IP address: ");
+            String start = scanner.next();
 
+            System.out.print("Enter end IP address: ");
+            String end = scanner.next();
+
+            long count = ipsBetween(start, end);
+            System.out.println("Number of IP addresses between them: " + count);
+
+        } catch (IllegalArgumentException e) {
+            System.err.println("Error: " + e.getMessage());
+            System.exit(1);
+        } finally {
+            scanner.close();
+        }
     }
 
-    private static long ipsBetween(String start, String end) {
-        String[] firstAddress = start.split("[.]");
-        String[] secondAddress = end.split("[.]");
+    /**
+     * Calculates the number of IP addresses between two IPv4 addresses.
+     *
+     * @param start The starting IPv4 address (included in count)
+     * @param end The ending IPv4 address (excluded from count)
+     * @return The number of addresses between start and end
+     * @throws IllegalArgumentException if either IP is invalid or end is less than start
+     */
+    public static long ipsBetween(String start, String end) {
+        validateIpAddress(start);
+        validateIpAddress(end);
 
-        return Long.parseLong(decToHex(secondAddress)) - Long.parseLong(decToHex(firstAddress));
-    }
+        long startIp = ipToLong(start);
+        long endIp = ipToLong(end);
 
-    private static long convertHexToDec(char hex) {
-
-        return switch (hex) {
-            case '0' -> 0;
-            case '1' -> 1;
-            case '2' -> 2;
-            case '3' -> 3;
-            case '4' -> 4;
-            case '6' -> 6;
-            case '5' -> 5;
-            case '7' -> 7;
-            case '8' -> 8;
-            case '9' -> 9;
-            case 'A' -> 10;
-            case 'B' -> 11;
-            case 'C' -> 12;
-            case 'D' -> 13;
-            case 'E' -> 14;
-            case 'F' -> 15;
-            default -> throw new IllegalArgumentException("Incorrect value!");
-        };
-    }
-
-    private static String decToHex(String[] address) {
-
-        ArrayList<String> resultingHex = new ArrayList<>();
-        StringBuilder stringOfHex = new StringBuilder();
-        String zero = "0";
-        int indexBis = 0;
-        long result = 0L;
-
-        int[] arrayOfAddressParts = new int[4];
-        for (int i = 0; i < 4; i++) {
-            arrayOfAddressParts[i] = Integer.parseInt(address[i]);
+        if (endIp < startIp) {
+            throw new IllegalArgumentException(
+                "End IP address must be greater than or equal to start IP address"
+            );
         }
 
-        for (int item : arrayOfAddressParts) {
-            ArrayList<String> bits = new ArrayList<>();
-            int index = 0;
+        return endIp - startIp;
+    }
 
-            do {
-                switch (item % 16) {
-                    case 10 ->  bits.add(index, "A");
-                    case 11 ->  bits.add(index, "B");
-                    case 12 ->  bits.add(index, "C");
-                    case 13 ->  bits.add(index, "D");
-                    case 14 ->  bits.add(index, "E");
-                    case 15 ->  bits.add(index, "F");
-                    default ->  bits.add(index, Integer.toString(item % 16));
-                }
-                 index++;
-                item /= 16;
-            } while (item > 0);
+    /**
+     * Converts an IPv4 address string to its long integer representation.
+     *
+     * IPv4 addresses are 32-bit numbers represented as four octets (0-255).
+     * This method converts them to a single long value by treating each octet
+     * as a digit in base-256 number system.
+     *
+     * Example: "192.168.1.1" = 192*256^3 + 168*256^2 + 1*256 + 1 = 3232235777
+     *
+     * @param ip The IPv4 address string (e.g., "192.168.1.1")
+     * @return The long representation of the IP address
+     * @throws IllegalArgumentException if the IP format is invalid
+     */
+    private static long ipToLong(String ip) {
+        String[] octets = ip.split("\\.");
 
-            Collections.reverse(bits);
+        if (octets.length != OCTETS_COUNT) {
+            throw new IllegalArgumentException("Invalid IP address format: " + ip);
+        }
 
-            resultingHex.add(indexBis, String.join("", bits));
-            if (resultingHex.get(indexBis).length() == 1) {
-                String singleHexDigit = resultingHex.get(indexBis);
-                resultingHex.set(indexBis, zero.concat(singleHexDigit));
+        long result = 0;
+
+        for (int i = 0; i < OCTETS_COUNT; i++) {
+            int octet = Integer.parseInt(octets[i]);
+
+            if (octet < 0 || octet > 255) {
+                throw new IllegalArgumentException(
+                    "Invalid octet value: " + octet + " (must be 0-255)"
+                );
             }
-            indexBis++;
+
+            result = result * OCTET_BASE + octet;
         }
 
-        for (String hex : resultingHex) {
-            stringOfHex.append(hex);
+        return result;
+    }
+
+    /**
+     * Validates that a string is a properly formatted IPv4 address.
+     *
+     * @param ip The IP address string to validate
+     * @throws IllegalArgumentException if the IP address is null or invalid
+     */
+    private static void validateIpAddress(String ip) {
+        if (ip == null || ip.trim().isEmpty()) {
+            throw new IllegalArgumentException("IP address cannot be null or empty");
         }
 
-        for (int i = stringOfHex.length() - 1,  k = 0; i >= 0 && k < stringOfHex.length(); i--, k++) {
-            result += convertHexToDec(stringOfHex.charAt(k)) * (long)Math.pow(16, i);               // https://www.youtube.com/watch?v=pg-HEGBpCQk
-        }                                                                                           // https://gist.github.com/LuoZijun/df2d57ab6f5217a4bd18
-                                                                                                    //https://stackoverflow.com/questions/27150879/how-to-calculate-number-of-hosts-between-two-ips-c-sharp
-        return Long.toString(result);
+        if (!IP_PATTERN.matcher(ip).matches()) {
+            throw new IllegalArgumentException("Invalid IP address format: " + ip);
+        }
     }
 }
